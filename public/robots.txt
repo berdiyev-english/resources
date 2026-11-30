@@ -1,0 +1,7 @@
+# Build output replaces the canonical origin from VITE_SITE_URL.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /app-shell.html
+
+Sitemap: https://bemat.ru/sitemap.xml

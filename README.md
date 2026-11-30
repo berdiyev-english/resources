@@ -1,73 +1,17 @@
-# React + TypeScript + Vite
+# BEMAT — статическая GitHub-копия
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+В этой копии нет папки `api/`, серверных обработчиков, `vercel.json` и ключей базы. Интерфейс собирается в статические файлы.
 
-Currently, two official plugins are available:
+**Это не автономная версия без backend:** план, профиль и прогресс сохраняются через внешний API, заданный в `config/public-api.mjs`. Поэтому страница больше не делает запросы к отсутствующим `/api/*` на bemat.ru. Доступность сервиса сохранения остаётся необходимой.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Сборка
 
-## React Compiler
+Нужен Node.js 20 или новее. Выполни `npm ci`, затем `npm run build`. Публичные данные для SEO-сборки автоматически читаются из внешнего API; ключи Supabase не нужны. При необходимости скопируй `.env.example` в `.env` и задай основной домен `VITE_SITE_URL` и свой совместимый `VITE_API_BASE_URL`. Это публичные URL, не секреты.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Публикация
 
-## Expanding the ESLint configuration
+Публикуй содержимое `dist/`, а не исходные `src/` или `index.html`. GitHub Pages должен обслуживать корень сайта или пользовательский домен bemat.ru: маршруты приложения и изображения начинаются с `/`. Для project-pages в подпапке нужна отдельная настройка base path.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Сборка создаёт отдельные `index.html` для публичных и личных маршрутов, `404.html`, sitemap, robots, llms-файлы, PWA-манифест и `.nojekyll`. Путь `/dashboard/` корректно нормализуется на клиенте. При размещении на GitHub Pages через Actions используй `dist/` как Pages artifact. Ни API-маршрутов, ни Node-сервера на GitHub Pages разворачивать не нужно.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+Личные страницы содержат `noindex`; публичный каталог читается без JavaScript. Поисковые позиции и доступность внешних сервисов не гарантируются.
