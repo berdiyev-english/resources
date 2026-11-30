@@ -1,192 +1,98 @@
-import { Component, useEffect, type ReactNode } from 'react';
-import { BrowserRouter, Link, MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { Home, LayoutGrid } from 'lucide-react';
-import catBob from './assets/cat-bob.png';
-import { InstallProvider } from './state/InstallContext';
-import { UserProvider, useUser } from './state/UserContext';
-import { BottomNav, Header, SiteFooter } from './components/Header';
-import { InstallBanner } from './components/InstallBanner';
-import { StreakPopup } from './components/Modals';
-import { Seo } from './lib/seo';
-import { HomePage, CatalogPage } from './pages/HomePage';
-import { SectionPage } from './pages/SectionPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { FavoritesPage } from './pages/FavoritesPage';
-import { AboutPage } from './pages/AboutPage';
-import { SECTIONS_NAV } from './data/site';
+import { useState, useEffect, createContext, useContext, useCallback, type ReactNode } from 'react';
+import { BrowserRouter, Routes, Route, Link, NavLink, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { ArrowRight, ArrowUpRight, BookOpen, Check, ChevronLeft, ChevronRight, Clock3, Flame, Gamepad2, Globe2, GraduationCap, Heart, Home, LayoutGrid, LogOut, Menu, MessageCircle, Play, Plus, Search, Settings2, ShieldCheck, Sparkles, Target, Trash2, UserRound, Volume2, X, Zap, Headphones, Mail, CheckCircle2, LoaderCircle } from 'lucide-react';
+import { api, getCached } from './lib/api';
+import PlanPage from './components/PlanPage';
+import ProfileSettings from './components/ProfileSettings';
+import Reminders from './components/Reminders';
+import LaunchSplash from './components/LaunchSplash';
+import './components/Onboarding.css';
+import './components/MobileSpeed.css';
+import './components/Preferences.css';
+import { INTEREST_OPTIONS } from './lib/interests';
+type User={id:string};
 
-// ------------------------------ Обработка ошибок ------------------------------
-
-class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
-  state = { hasError: false };
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-[#fafaf9]">
-          <div className="text-5xl mb-4">🙈</div>
-          <h1 className="text-xl font-black text-stone-900 mb-2">Что-то пошло не так</h1>
-          <p className="text-sm text-stone-500 mb-6 max-w-sm">
-            Попробуй обновить страницу — скорее всего, всё заработает. Прогресс никуда не пропал.
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-6 py-3 rounded-2xl bg-violet-600 text-white font-bold"
-          >
-            Обновить страницу
-          </button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
+type Profile={user_id:string;name:string;goal:string;level:string;minutes:number;onboarded:boolean;interests?:string[]};
+type Resource={id:string;section:string;title:string;description:string;image:string;url:string;emoji:string;badge:string};
+type Task={id:string;title:string;hint:string;minutes:number;url:string;category:string;completed:boolean;custom:boolean};
+type Question={id:number;prompt:string;choices:string[];explanation:string};
+type Favorite={resource_id:string};
+const goals=[{id:'speak',icon:'💬',label:'Свободно общаться',desc:'Для жизни, работы и путешествий'},{id:'fun',icon:'🍿',label:'Для себя',desc:'Смотреть фильмы и читать в оригинале'},{id:'ege',icon:'🎓',label:'Сдать ЕГЭ',desc:'Подготовка к экзамену'},{id:'oge',icon:'✏️',label:'Сдать ОГЭ',desc:'Уверенно разобраться с заданиями'},{id:'ielts',icon:'🌍',label:'Сдать IELTS',desc:'Учёба и работа за границей'},{id:'toefl',icon:'🗽',label:'Сдать TOEFL',desc:'Академический английский'}];
+const sections=[{id:'all',label:'Все ресурсы',icon:LayoutGrid},{id:'books',label:'Книги',icon:BookOpen},{id:'video',label:'Видео',icon:Play},{id:'practice',label:'Практика',icon:Zap},{id:'speak',label:'Общение',icon:MessageCircle},{id:'courses',label:'Курсы',icon:GraduationCap},{id:'bots',label:'Боты',icon:Sparkles}];
+const Auth=createContext<{user:User|null;profile:Profile|null;loading:boolean;refresh:()=>Promise<void>}>({user:null,profile:null,loading:true,refresh:async()=>{}});
+function AuthProvider({children}:{children:ReactNode}){const [cached]=useState(()=>getCached<Profile>('profile'));const [user,setUser]=useState<User|null>(cached?{id:cached.user_id}:null),[profile,setProfile]=useState<Profile|null>(cached||null),[loading,setLoading]=useState(!cached),[error,setError]=useState('');
+ const refresh=useCallback(async()=>{try{const saved=await api<Profile|null>('profile');setProfile(saved);setUser(saved?{id:saved.user_id}:null);setError('');}catch(e){setError((e as Error).message);}finally{setLoading(false);}},[]);
+ useEffect(()=>{refresh();},[refresh]);
+ return <Auth.Provider value={{user,profile,loading,refresh}}>{error?<div className="global-error">Не удалось загрузить профиль: {error} <button onClick={refresh}>Повторить</button></div>:null}{children}</Auth.Provider>;
 }
-
-// --------------------------------- Каркас ---------------------------------
-
-// --------------------------------- 404 ---------------------------------
-// Та же стилистика, что и у всего приложения (кошка Вема, фиолетовые акценты).
-
-export function NotFoundPage() {
-  return (
-    <>
-      <Seo
-        seo={{
-          path: '/404',
-          title: 'Страница не найдена | BEMAT',
-          description: 'Такой страницы нет. Загляни в каталог ресурсов для изучения английского.',
-          noindex: true,
-        }}
-      />
-      <div className="px-4 pt-10 pb-16 text-center">
-        {/* Вема уже ищет нужную страницу. */}
-        <div className="relative inline-block mb-6">
-          <img
-            src={catBob}
-            alt="Вема ничего не нашла"
-            width={128}
-            height={128}
-            className="w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover border-4 border-white shadow-xl animate-breathe"
-          />
-          <span className="absolute -top-2 -right-3 text-3xl rotate-12" aria-hidden="true">🔍</span>
-        </div>
-
-        <p className="text-[13px] font-black uppercase tracking-[0.2em] text-violet-500 mb-2">Ошибка 404</p>
-        <h1 className="text-2xl sm:text-3xl font-black text-stone-900 mb-2">Мяу… такой страницы нет</h1>
-        <p className="text-sm text-stone-500 mb-8 max-w-sm mx-auto">
-          Вема уже прошлась по всем полкам, но этой ссылки здесь нет. Возможно, она устарела или в ней опечатка.
-        </p>
-
-        <div className="flex flex-wrap justify-center gap-2 mb-8">
-          <Link
-            to="/catalog"
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl grad-violet text-white text-sm font-bold no-underline shadow-lg shadow-violet-600/20"
-          >
-            <LayoutGrid size={16} aria-hidden="true" /> Каталог ресурсов
-          </Link>
-          <Link
-            to="/dashboard"
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white border border-stone-200 text-stone-700 text-sm font-bold no-underline hover:border-violet-200"
-          >
-            <Home size={16} aria-hidden="true" /> Мой план занятий
-          </Link>
-        </div>
-
-        <p className="text-xs font-bold text-stone-400 uppercase tracking-wider mb-3">Или загляни в разделы:</p>
-        <div className="flex flex-wrap justify-center gap-2">
-          {SECTIONS_NAV.map((s) => (
-            <Link
-              key={s.path}
-              to={s.path}
-              className="px-4 py-2.5 rounded-xl bg-white border border-stone-200 text-stone-700 text-sm font-bold no-underline hover:border-violet-200 hover:text-violet-700 transition-colors"
-            >
-              {s.emoji} {s.label}
-            </Link>
-          ))}
-        </div>
-      </div>
-    </>
-  );
+function Spinner(){return <div className="loading"><LoaderCircle className="spin" size={27}/><span>Загружаем…</span></div>;}
+function ErrorBox({text}:{text:string}){return text?<div role="alert" className="error-box">{text}</div>:null;}
+function Logo(){const {profile}=useContext(Auth);return <Link to={profile?.onboarded?'/dashboard':'/'} className="brand" aria-label={profile?.onboarded?'BEMAT — мой план':'BEMAT — главная'}><span className="brand-icon"><img src="/images/wema-icon.webp" alt="" width={38} height={38} decoding="async"/></span>bemat<span className="brand-dot">.</span></Link>;}
+function Header(){const {profile}=useContext(Auth);const [open,setOpen]=useState(false);const loc=useLocation();const insideApp=!!profile&&loc.pathname!=='/';useEffect(()=>{setOpen(false);},[loc.pathname]);return <header className={'header '+(insideApp?'app-header':'')}><div className="nav-wrap"><Logo/>{!insideApp&&<nav className={open?'top-nav open':'top-nav'}><NavLink to="/catalog">Ресурсы</NavLink><NavLink to="/games">Игры</NavLink><a href="/#how">Как это работает</a></nav>}<div className="nav-actions"><span className="language"><Globe2 size={15}/> RU</span>{!insideApp&&<><Link className="login-link" to={profile?'/dashboard':'/onboarding'}>{profile?'Мой план':'Начать'}</Link><button className="menu-btn" aria-label="Открыть меню" onClick={()=>setOpen(!open)}>{open?<X/>:<Menu/>}</button></>}</div></div></header>;}
+function Footer(){return <footer className="footer wrap"><div><Logo/><p>Английский маленькими шагами.</p></div><div className="footer-links"><Link to="/catalog">Ресурсы</Link><Link to="/games">Игры</Link><a href="https://t.me/+NvMX2DrTa3w1NTVi" target="_blank" rel="noreferrer">Мы в Telegram <ArrowUpRight size={13}/></a></div><span className="footer-copy">Сделано с заботой о твоём английском</span></footer>;}
+function StartButton({children='Начать бесплатно',className=''}:{children?:ReactNode;className?:string}){const {profile}=useContext(Auth);return <Link to={profile?.onboarded?'/dashboard':'/onboarding'} className={'btn primary '+className}>{children}<ArrowRight size={18}/></Link>;}
+function Landing(){const {profile}=useContext(Auth);const [resources,setResources]=useState<Resource[]>([]);const [error,setError]=useState('');useEffect(()=>{api<Resource[]>('resources').then(setResources).catch(e=>setError(e.message));},[]);
+ const previews=['books','video','practice'].map(s=>resources.find(r=>r.section===s)).filter(Boolean) as Resource[];
+ return <><section className="hero wrap"><div className="hero-copy"><div className="eyebrow"><span/> АНГЛИЙСКИЙ В ТВОЁМ РИТМЕ</div><h1>Выучи английский,<br/>занимаясь<br/><span className="purple hero-accent">15 минут в день<svg viewBox="0 0 450 16" aria-hidden="true"><path d="M3 11 Q205 -4 445 9"/></svg></span></h1><p className="hero-description">Смотри, читай, играй — и двигайся к своей цели.<br className="desktop-br"/> Мы подберём задания. Тебе останется начать.</p><StartButton>{profile?'Продолжить занятия':'Начать бесплатно'}</StartButton><div className="hero-note"><ShieldCheck size={15}/> Без оплаты и подписок <span>·</span> Подойдёт с нуля</div></div><div className="hero-art"><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><span className="art-star star-one">✦</span><span className="art-star star-two">✧</span><div className="hello-bubble">Hello, world! <span>👋</span><small>Всё начинается с простого</small></div><img className="hero-cat" src="/images/hero-cat.webp" alt="Вема читает книгу на английском" decoding="async" fetchPriority="high"/><div className="floating-plan"><span className="tiny-icon"><Check size={17}/></span><div><strong>Ещё один шаг к цели</strong><small>15 минут — и ты молодец!</small></div><span className="mini-confetti">✦</span></div><div className="floating-flame"><Flame size={26} fill="#ffae52"/><span>Keep going!</span></div><div className="cat-caption">Это Вема. Она будет рядом <svg width="60" height="65" viewBox="0 0 60 65" aria-hidden="true"><path d="M54 59 C60 28 32 10 8 9 M17 2 L7 9 L14 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div></div></section>
+ <div className="benefit-strip"><div className="wrap benefits"><span><Clock3/> Всего 15 минут в день</span><span><Target/> План под твою цель</span><span><Heart/> Бесплатно. По-настоящему.</span><span><Sparkles/> Без скучной зубрёжки</span></div></div>
+ <section id="how" className="how-section wrap"><div className="section-heading"><span className="eyebrow">НИЧЕГО СЛОЖНОГО</span><h2>Твой английский начинается здесь</h2><p>Не нужно искать, с чего начать. Просто сделай первый шаг.</p></div><div className="steps-grid"><article className="step-card"><div className="step-illustration lavender"><div className="target-art"><Target size={65} strokeWidth={1.6}/><span>✦</span></div><span className="step-number">01</span></div><h3>Расскажи о своей цели</h3><p>Для путешествий, работы или экзамена?<br/>Пара вопросов — и мы тебя поймём.</p></article><article className="step-card"><div className="step-illustration peach"><div className="paper-art"><span/><div><Check size={12}/> Послушать подкаст</div><div><Check size={12}/> Выучить новые слова</div><div><span className="unchecked"/> Почитать историю</div></div><span className="step-number">02</span></div><h3>Получи план на сегодня</h3><p>Короткие задания и нужные ресурсы.<br/>Всё в одном месте, без лишних вкладок.</p></article><article className="step-card"><div className="step-illustration green"><div className="progress-art"><Flame size={42} fill="#ffb75b" stroke="#df8436"/><div>День за днём <span>✓</span></div><div className="little-days">ПН ВТ СР ЧТ ПТ</div></div><span className="step-number">03</span></div><h3>Занимайся понемногу</h3><p>Отмечай сделанное и возвращайся завтра.<br/>Маленькие шаги становятся привычкой.</p></article></div></section>
+ <section className="resources-section wrap" id="resources"><div className="section-row"><div><span className="eyebrow">НЕ ТОЛЬКО УЧЕБНИКИ</span><h2>Английский, который тебе интересен</h2><p>Хорошие ресурсы уже собраны. Выбирай, что нравится.</p></div><Link className="text-link" to="/catalog">Весь каталог <ArrowRight size={17}/></Link></div><ErrorBox text={error}/>{resources.length===0&&!error?<Spinner/>:<div className="preview-grid">{previews.map((r,i)=><Link to={'/catalog?section='+r.section} className={'preview-card preview-'+i} key={r.id}><div className="preview-art">{i===0?<><div className="book book-back">ENGLISH<br/>STORIES<span>✦</span></div><div className="book book-front">A little<br/>every day<span>☀</span></div><span className="preview-spark">✦</span></>:i===1?<><div className="video-art"><div className="video-sunset"/><span className="video-play"><Play size={25} fill="currentColor"/></span><div className="video-caption">A new world awaits.</div></div><span className="video-chip"><Headphones size={12}/> С субтитрами</span></>:<><div className="word-card wc-one">discover<small>открывать новое</small></div><div className="word-card wc-two">You got it! <span>✨</span></div><span className="practice-bubble">Aa</span></>}</div><div className="preview-info"><div><h3>{i===0?'Читай истории':i===1?'Смотри и слушай':'Практикуйся играя'}</h3><p>{i===0?'Книги, комиксы и короткие тексты':i===1?'Видео, фильмы и подкасты':'Слова и грамматика без скуки'}</p></div><ArrowUpRight size={21}/></div></Link>)}</div>}</section>
+ <section className="bottom-cta wrap"><div><span className="eyebrow">ЛУЧШИЙ МОМЕНТ — СЕЙЧАС</span><h2>15 минут для себя.<br/>А сколько возможностей впереди.</h2><p>Первый шаг займёт меньше минуты.</p></div><StartButton>Давай начнём</StartButton><span className="cta-doodle">✧</span></section><Footer/></>;
 }
-
-/**
- * Корневой URL остаётся публичной стартовой страницей только для первого визита.
- * После создания/сохранения профиля он сразу ведёт в кабинет, чтобы пользователь
- * возвращался в приложение, а не каждый раз видел приветственную витрину.
- */
-function RootRoute() {
-  const { hasProfile } = useUser();
-  return hasProfile ? <Navigate to="/dashboard" replace /> : <HomePage />;
+function Protected({children}:{children:ReactNode}){const {profile,loading}=useContext(Auth);if(loading)return <Spinner/>;if(!profile?.onboarded)return <Navigate to="/onboarding" replace/>;return <>{children}</>;}
+function SignalBars({count}:{count:number}){return <span className="level-signal" role="img" aria-label={`Уровень уверенности: ${count} из 5`}>{[1,2,3,4,5].map(n=><i key={n} className={n<=count?'lit':''} style={{height:5+n*4}}/>)}</span>;}
+function Onboarding(){const {user,profile,refresh,loading}=useContext(Auth),navigate=useNavigate();const edit=new URLSearchParams(useLocation().search).has('edit');const [saved]=useState(()=>{try{return JSON.parse(sessionStorage.getItem('bemat_answers')||'{}');}catch{return {};}});const [step,setStep]=useState(saved.name&&saved.goal&&saved.level&&!edit?(saved.interests?.length?4:2):0),[goal,setGoal]=useState(saved.goal||profile?.goal||''),[level,setLevel]=useState(saved.level||profile?.level||''),[minutes,setMinutes]=useState(saved.minutes||profile?.minutes||15),[name,setName]=useState(saved.name||profile?.name||''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [interests,setInterests]=useState<string[]>(Array.isArray(saved.interests)?saved.interests:profile?.interests||[]);
+ useEffect(()=>{const viewport=window.visualViewport;const resize=()=>document.documentElement.style.setProperty('--onboarding-height',(viewport?.height||window.innerHeight)+'px');resize();viewport?.addEventListener('resize',resize);return()=>{viewport?.removeEventListener('resize',resize);document.documentElement.style.removeProperty('--onboarding-height');};},[]);
+ useEffect(()=>{document.querySelector('.onboarding-body')?.scrollTo({top:0});},[step]);
+ useEffect(()=>{if(edit&&profile&&!saved.goal){setGoal(profile.goal);setLevel(profile.level);setMinutes(profile.minutes);setName(profile.name);setInterests(profile.interests||[]);}},[edit,profile,saved.goal]);
+ useEffect(()=>{sessionStorage.setItem('bemat_answers',JSON.stringify({goal,level,minutes,name,interests}));},[goal,level,minutes,name,interests]);
+ useEffect(()=>{if(profile?.onboarded&&!edit)navigate('/dashboard',{replace:true});},[profile,edit,navigate]);
+ async function finish(e:React.FormEvent){e.preventDefault();if(!goal||!level||!name.trim()||!interests.length){setError('Выбери цель, уровень, хотя бы один интерес и укажи имя.');return;}setBusy(true);setError('');try{await api('profile',edit?'PUT':'POST',{goal,level,minutes,name,interests});await refresh();sessionStorage.removeItem('bemat_answers');navigate('/dashboard',{replace:true});}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
+ if(loading)return <Spinner/>;
+ return <div className="onboarding conversation-onboarding"><div className="onboarding-top">{step>0?<button type="button" className="onboarding-back" aria-label="Назад" onClick={()=>setStep(step-1)}><ChevronLeft size={22}/></button>:<Link to={edit?'/dashboard':'/'} className="onboarding-back" aria-label="Выйти из подбора"><ChevronLeft size={22}/></Link>}<div className="onboarding-progress" role="progressbar" aria-label="Подбор плана" aria-valuemin={0} aria-valuemax={5} aria-valuenow={step+1}><i style={{width:(step+1)*20+'%'}}/></div></div><main className="onboarding-body"><div className="onboarding-intro"><img className="wema-dialog-avatar" src="/images/hero-cat.webp" alt="Вема" decoding="async"/><div className="wema-question"><h1>{step===0?'Зачем тебе английский?':step===1?'Расскажи, что ты уже умеешь?':step===2?'А что тебе интересно?':step===3?'Сколько минут позанимаемся?':'Как мне тебя называть?'}</h1><p>{step===0?'Подберём задания, которые приблизят к твоей цели.':step===1?'Здесь нет неправильного ответа. Выбирай, как чувствуешь.':step===2?'Можно выбрать несколько тем. Пусть английский будет про то, что нравится тебе.':step===3?'Лучше понемногу, но регулярно. Я буду рядом.':'Осталось имя — и можно начинать. Регистрация не нужна.'}</p></div></div><form onSubmit={step===4?finish:e=>{e.preventDefault();setStep(step+1);}}>
+ {step===0&&<div className="goal-grid">{goals.map(g=><button type="button" key={g.id} className={'option-card '+(goal===g.id?'selected':'')} onClick={()=>setGoal(g.id)}><span className="option-emoji">{g.icon}</span><span><strong>{g.label}</strong><small>{g.desc}</small></span><span className="radio-dot">{goal===g.id&&<Check size={12}/>}</span></button>)}</div>}
+ {step===1&&<div className="level-list">{[{id:'A1',title:'Начинаю с нуля',desc:'Знаю отдельные слова и hello'},{id:'A2',title:'Знаю основы',desc:'Могу рассказать о себе простыми фразами'},{id:'B1',title:'Могу поддержать разговор',desc:'Понимаю основную мысль, но не всегда хватает слов'},{id:'B2',title:'Говорю довольно уверенно',desc:'Хочу больше практики и сложных тем'},{id:'C1',title:'Свободно владею',desc:'Работаю над нюансами и готовлюсь к экзаменам'}].map((l,index)=><button type="button" className={'option-card '+(level===l.id?'selected':'')} onClick={()=>setLevel(l.id)} key={l.id}><SignalBars count={index+1}/><span><strong>{l.title}</strong><small>{l.desc}</small></span><span className="radio-dot">{level===l.id&&<Check size={12}/>}</span></button>)}</div>}
+ {step===2&&<><div className="interest-options">{INTEREST_OPTIONS.map(interest=><button type="button" className={'option-card '+(interests.includes(interest.id)?'selected':'')} key={interest.id} aria-pressed={interests.includes(interest.id)} onClick={()=>setInterests(current=>current.includes(interest.id)?current.filter(id=>id!==interest.id):[...current,interest.id])}><span className="option-emoji">{interest.icon}</span><span><strong>{interest.label}</strong><small>{interest.description}</small></span><span className="radio-dot">{interests.includes(interest.id)&&<Check size={12}/>}</span></button>)}</div><p className="interest-note">Мемы появятся только по твоему выбору и начиная с A2. При подготовке к экзамену главным останется его формат.</p></>}
+ {step===3&&<div className="time-options">{[15,20,30].map((m,i)=><button type="button" className={'option-card time-option '+(minutes===m?'selected':'')} onClick={()=>setMinutes(m)} key={m}><span>{i===0?'🌱':i===1?'🌿':'🌳'}</span><strong>{m} минут</strong><small>{i===0?'Легко начать':i===1?'В своём ритме':'Хочу больше'}</small>{m===15&&<em>Советуем</em>}</button>)}</div>}
+ {step===4&&<div className="onboarding-summary"><input aria-label="Ваше имя" placeholder="Твоё имя" value={name} onChange={e=>setName(e.target.value)} required maxLength={60}/><div><Target size={20}/><span>{goals.find(g=>g.id===goal)?.label}</span><SignalBars count={['A1','A2','B1','B2','C1'].indexOf(level)+1}/></div><div><Clock3 size={20}/><span>Небольшие задания каждый день</span><strong>{minutes} мин</strong></div><div className="onboarding-interests-summary">{INTEREST_OPTIONS.filter(i=>interests.includes(i.id)).map(i=><span key={i.id}>{i.icon} {i.label}</span>)}</div><p><ShieldCheck size={16}/> План и отметки сохранятся для этого браузера.</p></div>}
+ <ErrorBox text={error}/><div className="onboarding-controls"><button className="btn primary" disabled={busy||(step===0&&!goal)||(step===1&&!level)||(step===2&&!interests.length)||(step===4&&!name.trim())}>{busy?<LoaderCircle className="spin" size={17}/>:step===4?'Получить мой план':'Далее'}<ArrowRight size={17}/></button></div></form></main></div>;
 }
-
-function Shell() {
-  const { user, hasProfile, newDayReached, dismissNewDay } = useUser();
-  const location = useLocation();
-  // Лендинг нужен только на самом первом визите. Во всех остальных состояниях
-  // корень маршрута мгновенно перенаправляет в кабинет.
-  const isLanding = location.pathname === '/' && !hasProfile;
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [location.pathname]);
-
-  return (
-    <div
-      className={
-        'body-app min-h-screen bg-[#fafaf9] font-sans text-stone-900 selection:bg-violet-200 ' +
-        (isLanding ? '' : 'pb-24 lg:pb-0')
-      }
-    >
-      <Header />
-
-      <main className="mx-auto w-full max-w-3xl lg:max-w-5xl">
-        <Routes>
-          <Route path="/" element={<RootRoute />} />
-          {/* Каталог — отдельная страница приложения (вкладка «Каталог» внизу) */}
-          <Route path="/catalog" element={<CatalogPage />} />
-          <Route path="/books" element={<SectionPage section="books" />} />
-          <Route path="/video" element={<SectionPage section="video" />} />
-          <Route path="/practice" element={<SectionPage section="practice" />} />
-          <Route path="/speak" element={<SectionPage section="speak" />} />
-          <Route path="/courses" element={<SectionPage section="courses" />} />
-          <Route path="/bots" element={<SectionPage section="bots" />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/favorites" element={<FavoritesPage />} />
-          <Route path="/about" element={<AboutPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </main>
-
-      <SiteFooter />
-      {!isLanding && <BottomNav />}
-      <InstallBanner />
-
-      {user.isOnboarded && <StreakPopup isOpen={newDayReached} onClose={dismissNewDay} />}
-    </div>
-  );
+function AppTabs(){return <nav className="app-tabs wrap" aria-label="Разделы приложения"><NavLink to="/dashboard"><Home size={18}/> Мой план</NavLink><NavLink to="/catalog"><LayoutGrid size={18}/> Ресурсы</NavLink><NavLink to="/games"><Gamepad2 size={18}/> Игры</NavLink><NavLink to="/favorites"><Heart size={18}/> Избранное</NavLink><NavLink to="/profile"><UserRound size={18}/> Профиль</NavLink></nav>;}
+function Dashboard(){const {profile}=useContext(Auth);return <><AppTabs/>{profile&&<PlanPage profile={profile}/>}</>;}
+function LinkOrAnchor({url,children}:{url:string;children:ReactNode}){return url.startsWith('/')?<Link to={url}>{children}</Link>:<a href={url} target="_blank" rel="noopener noreferrer">{children}</a>;}
+const FavoritesContext=createContext<{ids:string[];toggle:(id:string)=>void}>({ids:[],toggle:()=>{}});
+function FavoritesProvider({children}:{children:ReactNode}){const {user}=useContext(Auth),navigate=useNavigate();const [ids,setIds]=useState<string[]>([]),[error,setError]=useState('');const load=useCallback(async()=>{if(user){try{setIds((await api<Favorite[]>('favorites')).map(f=>f.resource_id));}catch(e){setError((e as Error).message);}}else setIds([]);},[user]);useEffect(()=>{load();},[load]);async function toggle(id:string){if(!user){navigate('/onboarding');return;}try{await api('favorites','POST',{resource_id:id});await load();}catch(e){setError((e as Error).message);}}return <FavoritesContext.Provider value={{ids,toggle}}>{error&&<div className="toast" role="alert">{error}<button onClick={()=>setError('')} aria-label="Закрыть"><X size={15}/></button></div>}{children}</FavoritesContext.Provider>;}
+function ResourceCard({resource:r}:{resource:Resource}){const {ids,toggle}=useContext(FavoritesContext);return <article className="resource-card"><div className={'resource-cover resource-'+r.section}>{r.image?<img src={r.image} alt="" loading="lazy" onError={e=>{e.currentTarget.style.display='none';}}/>:null}<span className="resource-emoji">{r.emoji}</span><button className={'favorite-button '+(ids.includes(r.id)?'saved':'')} onClick={()=>toggle(r.id)} aria-label={ids.includes(r.id)?'Убрать из избранного':'В избранное'}><Heart size={18} fill={ids.includes(r.id)?'currentColor':'none'}/></button></div><div className="resource-body"><span className="resource-type">{sections.find(s=>s.id===r.section)?.label}{r.badge&&' · '+r.badge}</span><h3>{r.title}</h3><p>{r.description}</p><a href={r.url} target="_blank" rel="noreferrer">Открыть ресурс <ArrowUpRight size={16}/></a></div></article>;}
+function Catalog({favorites=false}:{favorites?:boolean}){const location=useLocation();const {ids}=useContext(FavoritesContext);const {user}=useContext(Auth);const initial=sections.find(s=>'/'+s.id===location.pathname)?.id||new URLSearchParams(location.search).get('section')||'all';const [section,setSection]=useState(initial),[query,setQuery]=useState(''),[resources,setResources]=useState<Resource[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState('');useEffect(()=>{setSection(initial);},[initial]);useEffect(()=>{api<Resource[]>('resources').then(setResources).catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);const visible=resources.filter(r=>(section==='all'||r.section===section)&&(!favorites||ids.includes(r.id))&&(favorites||(r.title+' '+r.description).toLowerCase().includes(query.toLowerCase())));
+ return <>{user&&<AppTabs/>}<main className="catalog-page wrap"><div className="page-title"><div><span className="eyebrow">{favorites?'СОХРАНЕНО ДЛЯ ТЕБЯ':'ВЫБИРАЙ, ЧТО ИНТЕРЕСНО'}</span><h1>{favorites?'Избранное':'Каталог ресурсов'}</h1><p>{favorites?'Всё, к чему хочется вернуться.':'Книги, видео и практика — для твоего английского.'}</p></div><div className="catalog-count">{resources.length>0&&<><strong>{favorites?ids.length:resources.length}</strong> ресурсов</>}</div></div><div className={'catalog-tools '+(favorites?'favorites-tools':'')}>{!favorites&&<div className="search-field"><Search size={19}/><input placeholder="Найти ресурс…" aria-label="Поиск по каталогу" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button aria-label="Очистить поиск" onClick={()=>setQuery('')}><X size={16}/></button>}</div>}<div className="category-nav">{sections.map(s=><button key={s.id} onClick={()=>setSection(s.id)} className={section===s.id?'active':''}><s.icon size={16}/>{s.label}</button>)}</div></div><ErrorBox text={error}/>{loading?<Spinner/>:<><div className="results-count">{visible.length?`Найдено ресурсов: ${visible.length}`:favorites?'Здесь пока пусто':'Ничего не нашлось'}</div><div className="resource-grid">{visible.map(r=><ResourceCard key={r.id} resource={r}/>)}</div>{visible.length===0&&<div className="empty-state"><Heart size={36}/><h2>{favorites?'Сохрани то, что понравится':'Попробуй другой запрос'}</h2><p>{favorites?'Нажми на сердечко у ресурса — он появится здесь.':'Или выбери другой раздел каталога.'}</p>{favorites&&<Link className="btn primary" to="/catalog">В каталог <ArrowRight size={17}/></Link>}</div>}</>}</main><Footer/></>;
 }
-
-// В автономном превью (scripts/preview.mjs) путь в адресной строке произвольный,
-// поэтому там включается memory-роутер. На сайте всегда работает BrowserRouter.
-const Router: typeof BrowserRouter =
-  typeof window !== 'undefined' && (window as unknown as { __BEMAT_PREVIEW__?: boolean }).__BEMAT_PREVIEW__
-    ? (MemoryRouter as unknown as typeof BrowserRouter)
-    : BrowserRouter;
-
-export function App() {
-  return (
-    <ErrorBoundary>
-      <InstallProvider>
-        <Router>
-          <UserProvider>
-            <Shell />
-          </UserProvider>
-        </Router>
-      </InstallProvider>
-    </ErrorBoundary>
-  );
+function Games(){const {user}=useContext(Auth);const [questions,setQuestions]=useState<Question[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[started,setStarted]=useState(false),[index,setIndex]=useState(0),[answers,setAnswers]=useState<{id:number;answer:number}[]>([]),[selected,setSelected]=useState<number|null>(null),[result,setResult]=useState<{score:number;total:number;solutions:{id:number;answer:number;explanation:string}[]}|null>(null),[busy,setBusy]=useState(false);const navigate=useNavigate();useEffect(()=>{api<Question[]>('games').then(setQuestions).catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
+ async function next(){if(selected===null)return;const updated=[...answers,{id:questions[index].id,answer:selected}];if(index<questions.length-1){setAnswers(updated);setSelected(null);setIndex(index+1);}else{setBusy(true);try{setResult(await api('games','POST',{answers:updated}));setAnswers(updated);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}
+ return <>{user&&<AppTabs/>}<main className="games-page wrap"><div className="page-title"><div><span className="eyebrow">ПОЛЕЗНЫЙ ПЕРЕРЫВ</span><h1>Поиграем в английский?</h1><p>Проверь себя. Ошибки — тоже часть обучения.</p></div></div><ErrorBox text={error}/>{loading?<Spinner/>:!started?<div className="game-intro"><div className="game-art"><span>word</span><span>слово</span><Zap size={55}/></div><div><span className="chip">ЛЕКСИКА · A1–B1</span><h2>Поймай слово</h2><p>Выбирай правильный перевод и подходящие слова.<br/>В конце разберём ответы вместе.</p><div className="game-meta"><Clock3 size={16}/> 3 минуты <span>·</span> {questions.length} вопросов</div><button className="btn primary" disabled={!questions.length} onClick={()=>{if(!user)navigate('/onboarding');else setStarted(true);}}>Начать игру <Play size={17}/></button></div></div>:result?<section className="quiz-panel panel"><div className="quiz-result"><span>🎉</span><h2>{result.score===result.total?'Идеально!':'Ещё на шаг вперёд!'}</h2><p>Правильных ответов: <strong>{result.score} из {result.total}</strong></p><small>Результат сохранён.</small></div><div className="answer-review">{questions.map(q=>{const solution=result.solutions.find(s=>s.id===q.id);const correct=answers.find(a=>a.id===q.id)?.answer===solution?.answer;return <div key={q.id}><span className={correct?'correct':'incorrect'}>{correct?<Check size={17}/>:<X size={17}/>}</span><div><strong>{q.prompt}</strong><p>{solution&&q.choices[solution.answer]} — {solution?.explanation}</p></div></div>;})}</div><button className="btn primary full" onClick={()=>{setStarted(false);setIndex(0);setSelected(null);setAnswers([]);setResult(null);}}>Сыграть ещё раз <ArrowRight size={17}/></button></section>:questions[index]?<section className="quiz-panel panel"><div className="quiz-top"><span>Вопрос {index+1} из {questions.length}</span><button aria-label="Выйти из игры" onClick={()=>{setStarted(false);setIndex(0);setAnswers([]);setSelected(null);}}><X size={19}/></button></div><div className="progress-track"><i style={{width:(index/questions.length)*100+'%'}}/></div><h2>{questions[index].prompt}</h2><div className="quiz-choices">{questions[index].choices.map((choice,i)=><button className={selected===i?'selected':''} onClick={()=>setSelected(i)} key={i}><span>{i+1}</span>{choice}<span className="radio-dot">{selected===i&&<Check size={12}/>}</span></button>)}</div><button className="btn primary full" disabled={selected===null||busy} onClick={next}>{busy?'Сохраняем…':index===questions.length-1?'Проверить ответы':'Дальше'}<ArrowRight size={17}/></button></section>:null}<div className="other-games bewords-promo"><span className="eyebrow">ЕЩЁ ОДИН СПОСОБ ПОЗАНИМАТЬСЯ</span><h2>Хочется больше? Загляни в BeWords</h2><p>Продолжи практиковать английский — в своём темпе.</p><a href="https://bewords.ru/" target="_blank" rel="noreferrer" className="text-link">Открыть BeWords <ArrowUpRight size={16}/></a></div></main><Footer/></>;
 }
+function ProfilePage(){const {profile}=useContext(Auth);return <><AppTabs/>{profile&&<ProfileSettings profile={profile} goalLabel={goals.find(g=>g.id===profile.goal)?.label||profile.goal}/>}</>;}
+function Entry(){const {profile,loading}=useContext(Auth);if(loading)return <Spinner/>;const standalone=window.matchMedia('(display-mode: standalone)').matches||Boolean((navigator as Navigator&{standalone?:boolean}).standalone);return profile?.onboarded||standalone?<Navigate to="/dashboard" replace/>:<Landing/>;}
+function Shell(){
+ const location=useLocation();
+ const {user,profile,loading}=useContext(Auth);
+ useEffect(()=>{window.scrollTo(0,0);document.title=location.pathname==='/'?'BEMAT — английский по 15 минут в день':location.pathname==='/catalog'?'Ресурсы для английского — BEMAT':'Твой английский — BEMAT';},[location.pathname]);
+ if(location.pathname==='/onboarding')return <Onboarding/>;
+ if(!loading&&user&&!profile?.onboarded&&!['/','/login','/register'].includes(location.pathname))return <Navigate to="/onboarding" replace/>;
+ return <div className={profile&&location.pathname!=='/'?'app-view':''}><Header/>{profile?.onboarded&&<Reminders/>}<Routes>
+  <Route path="/" element={<Entry/>}/>
+  <Route path="/index.html" element={<Navigate to="/dashboard" replace/>}/>
+  <Route path="/login" element={<Navigate to="/onboarding" replace/>}/>
+  <Route path="/register" element={<Navigate to="/onboarding" replace/>}/>
+  <Route path="/dashboard" element={<Protected><Dashboard/></Protected>}/>
+  <Route path="/app" element={<Navigate to="/dashboard" replace/>}/>
+  <Route path="/profile" element={<Protected><ProfilePage/></Protected>}/>
+  <Route path="/catalog" element={<Catalog/>}/>
+  {sections.slice(1).map(s=><Route path={'/'+s.id} key={s.id} element={<Catalog/>}/>)}
+  <Route path="/games" element={<Games/>}/>
+  <Route path="/favorites" element={<Protected><Catalog favorites/></Protected>}/>
+  <Route path="*" element={<main className="empty-state"><h1>Здесь пока ничего нет</h1><p>Но в каталоге точно найдётся что-нибудь интересное.</p><Link to="/catalog" className="btn primary">Открыть каталог <ArrowRight size={17}/></Link></main>}/>
+ </Routes></div>;
+}
+function AppContent(){const {loading}=useContext(Auth);return <LaunchSplash loading={loading}><FavoritesProvider><Shell/></FavoritesProvider></LaunchSplash>;}
+export default function App(){return <BrowserRouter><AuthProvider><AppContent/></AuthProvider></BrowserRouter>;}

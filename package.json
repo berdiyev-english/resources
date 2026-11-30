@@ -1,36 +1,37 @@
 {
-  "name": "bemat",
+  "name": "vite-react-ts-fullstack",
   "private": true,
-  "version": "2.0.0",
+  "version": "0.0.0",
   "type": "module",
-  "description": "BEMAT — бесплатные ресурсы для изучения английского: фильмы, книги, грамматика, подготовка к ЕГЭ/ОГЭ/IELTS/TOEFL",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "build:seo": "npm run build && node scripts/prerender.mjs",
-    "deploy:root": "npm run build:seo && node scripts/preview.mjs && node scripts/deploy-root.mjs",
-    "preview": "vite preview",
-    "serve:dist": "node scripts/serve-dist.mjs",
-    "smoke": "node scripts/smoke-test.mjs",
-    "typecheck": "tsc --noEmit",
-    "preview:single": "node scripts/preview.mjs"
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "clsx": "^2.1.1",
-    "lucide-react": "^0.469.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.1",
-    "tailwind-merge": "^2.6.0"
+    "@supabase/supabase-js": "^2.99.1",
+    "@tailwindcss/vite": "^4.2.1",
+    "framer-motion": "^12.35.0",
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.13.1",
+    "tailwindcss": "^4.2.1"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.1.11",
-    "@types/react": "^18.3.18",
-    "@types/react-dom": "^18.3.5",
-    "@vitejs/plugin-react": "^4.3.4",
-    "jsdom": "^29.1.1",
-    "tailwindcss": "^4.1.11",
-    "typescript": "^5.7.3",
-    "vite": "^6.0.11"
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^24.19.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^16.5.0",
+    "playwright": "^1.62.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.0",
+    "vite": "^7.3.1"
   }
 }

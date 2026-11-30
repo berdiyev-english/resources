@@ -1,0 +1,9 @@
+import supabase from './db-client.js';
+import { visitor } from './visitor-session.js';
+export default async function handler(req,res){
+ res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization, X-Timezone-Offset');res.setHeader('Cache-Control','no-store');if(req.method==='OPTIONS')return res.status(204).end();
+ try{if(req.method==='GET'){res.setHeader('Cache-Control','public, max-age=300, s-maxage=600, stale-while-revalidate=3600');const {data,error}=await supabase.from('bemat_questions').select('id,prompt,choices,explanation').order('id');if(error)throw error;return res.status(200).json(data);}
+ if(req.method==='POST'){const user=visitor(req,res);const {answers}=req.body;if(!Array.isArray(answers)||!answers.length||answers.length>50)return res.status(400).json({error:'Некорректные ответы'});const {data:questions,error:qe}=await supabase.from('bemat_questions').select('*').in('id',answers.map(a=>a.id));if(qe)throw qe;const unique=Array.from(new Map(answers.map(a=>[a.id,a])).values());const score=unique.filter(a=>questions.find(q=>q.id===a.id)?.answer===a.answer).length;const {data,error}=await supabase.from('bemat_game_results').insert({user_id:user.id,score,total:questions.length}).select('*').single();if(error)throw error;return res.status(201).json({...data,solutions:questions.map(q=>({id:q.id,answer:q.answer,explanation:q.explanation}))});}
+ return res.status(405).json({error:'Method not allowed'});
+ }catch(e){return res.status(500).json({error:e.message});}
+}

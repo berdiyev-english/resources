@@ -1,0 +1,17 @@
+import supabase from './db-client.js';
+import { visitor, localDay } from './visitor-session.js';
+import { INTEREST_IDS, normalizeInterests } from './plan-content.js';
+export default async function handler(req,res){
+ res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET, POST, PUT, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization, X-Timezone-Offset');res.setHeader('Cache-Control','no-store');if(req.method==='OPTIONS')return res.status(204).end();
+ try{const user=visitor(req,res);
+ if(req.method==='GET'){const [profileResult,interestResult]=await Promise.all([supabase.from('bemat_profiles').select('*').eq('user_id',user.id).maybeSingle(),supabase.from('bemat_interests').select('interests').eq('user_id',user.id).maybeSingle()]);const {data,error}=profileResult;if(error)throw error;if(interestResult.error)throw interestResult.error;if(data?.onboarded){const day=localDay(req);const {error:visitError}=await supabase.from('bemat_visits').upsert({id:`${user.id}-${day}`,user_id:user.id,day}).select('*');if(visitError)throw visitError;}return res.status(200).json(data?{...data,interests:normalizeInterests(interestResult.data?.interests)}:null);}
+ if(req.method==='POST'||req.method==='PUT'){const {name,goal,level,minutes}=req.body;if(typeof name!=='string'||!name.trim()||name.length>60||!['ege','oge','ielts','toefl','speak','fun'].includes(goal)||!['A1','A2','B1','B2','C1'].includes(level)||![15,20,30].includes(Number(minutes)))return res.status(400).json({error:'Проверьте имя, цель и уровень'});
+ if(req.body.interests!==undefined&&(!Array.isArray(req.body.interests)||req.body.interests.some(id=>!INTEREST_IDS.includes(id))))return res.status(400).json({error:'Выберите интересы из списка'});
+ const [previousResult,previousInterests]=await Promise.all([supabase.from('bemat_profiles').select('*').eq('user_id',user.id).maybeSingle(),supabase.from('bemat_interests').select('interests').eq('user_id',user.id).maybeSingle()]);const {data:previous,error:previousError}=previousResult;if(previousError)throw previousError;if(previousInterests.error)throw previousInterests.error;const interests=normalizeInterests(req.body.interests??previousInterests.data?.interests);
+ const {data,error}=await supabase.from('bemat_profiles').upsert({user_id:user.id,name:name.trim(),goal,level,minutes:Number(minutes),onboarded:true}).select('*').single();if(error)throw error;
+ const {error:interestError}=await supabase.from('bemat_interests').upsert({user_id:user.id,interests}).select('*');if(interestError)throw interestError;
+ if(req.method==='PUT'&&(!previous||previous.goal!==goal||previous.level!==level||previous.minutes!==Number(minutes)||JSON.stringify(normalizeInterests(previousInterests.data?.interests))!==JSON.stringify(interests))){const day=localDay(req);const {error:deleteError}=await supabase.from('bemat_tasks').delete().eq('user_id',user.id).eq('day',day).eq('custom',false).eq('completed',false);if(deleteError)throw deleteError;const {error:resetError}=await supabase.from('bemat_plan_days').delete().eq('id',`${user.id}-${day}`);if(resetError)throw resetError;}
+ return res.status(200).json({...data,interests});}
+ return res.status(405).json({error:'Method not allowed'});
+ }catch(e){return res.status(500).json({error:e.message});}
+}
